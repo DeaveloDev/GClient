@@ -59,6 +59,8 @@ For a standalone build:
 dotnet publish GClient.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish-standalone
 ```
 
----
+## License
 
-© 2026 GClient. All rights reserved. Free to download and use.
+GClient binaries are free to download and use. The source code is publicly viewable for reference and learning; no permission is granted to copy, modify, or redistribute the source code without written permission.
+
+© 2026 GClient. All rights reserved.
