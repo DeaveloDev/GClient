@@ -1,0 +1,2012 @@
+<Window x:Class="GClient.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="clr-namespace:GClient.Behaviors"
+        Title="GClient"
+        Width="1000" Height="706" MinWidth="760" MinHeight="480"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ResizeMode="CanResize" WindowStartupLocation="CenterScreen"
+        ShowInTaskbar="True" UseLayoutRounding="True" SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Ideal"
+        FontFamily="Segoe UI Variable Text, Segoe UI">
+
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="0" ResizeBorderThickness="7"
+                      GlassFrameThickness="0" CornerRadius="0"
+                      UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+
+    <Window.Resources>
+        <!-- Message editor input: grows with wrapped lines, then scrolls internally
+             once the height limit for the current window is reached. -->
+        <Style x:Key="MessageEditorBox" TargetType="TextBox" BasedOn="{StaticResource GlassTextBox}">
+            <Setter Property="VerticalContentAlignment" Value="Top" />
+            <Setter Property="AcceptsReturn" Value="True" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+            <Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="Bd" CornerRadius="14" Background="#14000000"
+                                BorderBrush="#2AFFFFFF" BorderThickness="1">
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"
+                                          VerticalAlignment="Stretch"
+                                          HorizontalScrollBarVisibility="Disabled"
+                                          VerticalScrollBarVisibility="Auto" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#44FFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent.FocusBrush}" />
+                                <Setter TargetName="Bd" Property="Background" Value="#1C000000" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Tab button -->
+        <Style x:Key="TabButton" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{StaticResource Brush.Muted}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Grid Background="Transparent">
+                            <!-- Hover wash for the tabs that are not selected; the
+                                 selected one is already covered by the moving pill. -->
+                            <Border x:Name="Hover" CornerRadius="12" Margin="2,0"
+                                    Background="{DynamicResource Accent.NavHover}" Opacity="0" />
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{StaticResource Brush.Text}" />
+                                <Setter TargetName="Hover" Property="Opacity" Value="1" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter Property="Foreground" Value="{StaticResource Brush.Text}" />
+                                <Setter TargetName="Hover" Property="Opacity" Value="0" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Row label/value pair -->
+        <Style x:Key="RowLabel" TargetType="TextBlock" BasedOn="{StaticResource T.Label}">
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <!-- ================= Shell ================= -->
+        <Border x:Name="Shell" CornerRadius="20" BorderThickness="1"
+                BorderBrush="{StaticResource WindowEdge}"
+                Background="Transparent">
+
+            <Grid x:Name="ShellContent">
+                <!-- The window is layered, so this really is what is behind it:
+                     the desktop and any windows underneath show through the shell
+                     and the panels. A smoked tint and a milky veil keep the UI
+                     readable over whatever is behind. No wallpaper sampling and
+                     no per-frame bitmap work, so moving the window is a plain
+                     compositor blit. -->
+                <Grid IsHitTestVisible="False">
+                    <Rectangle Fill="{DynamicResource Glass.Tint}" />
+                    <!-- A thin milky veil compresses the contrast of whatever is
+                         behind, so text under the window reads as light and
+                         colour instead of crisp ghost writing. -->
+                    <Rectangle Fill="{DynamicResource Glass.Veil}" />
+                    <Rectangle>
+                        <Rectangle.Fill>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0.45,1">
+                                <GradientStop Color="#12FFFFFF" Offset="0" />
+                                <GradientStop Color="#00FFFFFF" Offset="0.55" />
+                            </LinearGradientBrush>
+                        </Rectangle.Fill>
+                    </Rectangle>
+                </Grid>
+
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="48" />
+                        <RowDefinition Height="64" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="34" />
+                    </Grid.RowDefinitions>
+
+                    <!-- ============ Title bar ============ -->
+                    <Grid Grid.Row="0" Background="Transparent"
+                          MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="20,0,0,0">
+                            <Grid x:Name="LogoHost" Width="24" Height="24">
+                                <Ellipse Fill="{DynamicResource AccentGrad}">
+                                    <Ellipse.Effect>
+                                        <DropShadowEffect x:Name="LogoGlow" Color="{DynamicResource Accent.ColorA}"
+                                                          BlurRadius="14" ShadowDepth="0" Opacity="0.8" />
+                                    </Ellipse.Effect>
+                                </Ellipse>
+                                <!-- The specular glint spins around the badge continuously. -->
+                                <Grid RenderTransformOrigin="0.5,0.5">
+                                    <Grid.RenderTransform>
+                                        <RotateTransform x:Name="LogoOrbit" Angle="0" />
+                                    </Grid.RenderTransform>
+                                    <Ellipse Width="10" Height="8" Margin="4,4,0,0"
+                                             HorizontalAlignment="Left" VerticalAlignment="Top" Opacity="0.85">
+                                        <Ellipse.Fill>
+                                            <RadialGradientBrush>
+                                                <GradientStop Color="#FFFFFFFF" Offset="0" />
+                                                <GradientStop Color="#00FFFFFF" Offset="1" />
+                                            </RadialGradientBrush>
+                                        </Ellipse.Fill>
+                                    </Ellipse>
+                                </Grid>
+                            </Grid>
+                            <TextBlock Text="GClient" Margin="12,0,0,0" VerticalAlignment="Center"
+                                       FontFamily="Segoe UI Variable Display, Segoe UI"
+                                       FontSize="15" FontWeight="SemiBold"
+                                       Foreground="{StaticResource Brush.Text}" />
+                            <Border Style="{StaticResource Chip}" Margin="10,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="1.3" Style="{StaticResource T.Caption}" />
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
+                                    VerticalAlignment="Center" Margin="0,0,12,0">
+                            <Button Style="{StaticResource IconButton}" Click="Minimize_Click"
+                                    ToolTip="Minimize"
+                                    AutomationProperties.Name="Minimize window"
+                                    AutomationProperties.AutomationId="chrome-minimize">
+                                <TextBlock Text="&#xE921;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                           FontSize="11" />
+                            </Button>
+                            <Button x:Name="MaxBtn" Style="{StaticResource IconButton}" Click="Maximize_Click"
+                                    ToolTip="Maximize" Margin="4,0,0,0"
+                                    AutomationProperties.Name="Maximize window"
+                                    AutomationProperties.AutomationId="chrome-maximize">
+                                <TextBlock x:Name="MaxIcon" Text="&#xE922;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                           FontSize="10" />
+                            </Button>
+                            <Button Style="{StaticResource IconButton}" Click="Close_Click"
+                                    ToolTip="Close to tray" Margin="4,0,0,0"
+                                    AutomationProperties.Name="Close window"
+                                    AutomationProperties.AutomationId="chrome-close">
+                                <TextBlock Text="&#xE8BB;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                           FontSize="11" />
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- ============ Tab bar ============ -->
+                    <Grid Grid.Row="1" Margin="18,2,18,12">
+                        <Border CornerRadius="16" Background="#14000000"
+                                BorderBrush="{StaticResource CardEdge}" BorderThickness="1">
+                            <Grid>
+                                <Grid x:Name="PillHost" Margin="4" IsHitTestVisible="False">
+                                    <Border x:Name="TabPill" HorizontalAlignment="Left" Width="200"
+                                            CornerRadius="12"
+                                            Background="{DynamicResource Accent.NavPill}"
+                                            BorderBrush="{DynamicResource Accent.NavEdge}" BorderThickness="1">
+                                        <Border.Effect>
+                                            <DropShadowEffect Color="{DynamicResource Accent.ColorA}"
+                                                              BlurRadius="22" ShadowDepth="3"
+                                                              Direction="270" Opacity="0.22" />
+                                        </Border.Effect>
+                                        <Border.RenderTransform>
+                                            <TranslateTransform x:Name="PillX" />
+                                        </Border.RenderTransform>
+                                    </Border>
+                                </Grid>
+
+                                <Grid x:Name="TabStrip" Margin="4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <RadioButton x:Name="TabClick" Grid.Column="0" Style="{StaticResource TabButton}"
+                                                 GroupName="tabs" IsChecked="True"
+                                                 Checked="Tab_Checked" Tag="0">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE8B0;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                       FontSize="14" VerticalAlignment="Center" />
+                                            <TextBlock Text="Auto Clicker" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </RadioButton>
+                                    <RadioButton x:Name="TabHolder" Grid.Column="1" Style="{StaticResource TabButton}"
+                                                 GroupName="tabs"
+                                                 Checked="Tab_Checked" Tag="1">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE769;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                       FontSize="14" VerticalAlignment="Center" />
+                                            <TextBlock Text="Holder" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </RadioButton>
+                                    <RadioButton x:Name="TabType" Grid.Column="2" Style="{StaticResource TabButton}"
+                                                 GroupName="tabs"
+                                                 Checked="Tab_Checked" Tag="2">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE765;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                       FontSize="14" VerticalAlignment="Center" />
+                                            <TextBlock Text="Auto Typer" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </RadioButton>
+                                    <RadioButton x:Name="TabShutdown" Grid.Column="3" Style="{StaticResource TabButton}"
+                                                 GroupName="tabs"
+                                                 Checked="Tab_Checked" Tag="3">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE7E8;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                       FontSize="13" VerticalAlignment="Center" />
+                                            <TextBlock Text="Shutdown Timer" Margin="7,0,0,0" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </RadioButton>
+                                    <RadioButton x:Name="TabSettings" Grid.Column="4" Style="{StaticResource TabButton}"
+                                                 GroupName="tabs"
+                                                 Checked="Tab_Checked" Tag="4">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                       FontSize="14" VerticalAlignment="Center" />
+                                            <TextBlock Text="Settings" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </RadioButton>
+                                </Grid>
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <!-- ============ Pages ============ -->
+                    <Grid x:Name="PageHost" Grid.Row="2" Margin="18,0,18,8">
+
+                        <!-- ===== AUTO CLICKER ===== -->
+                        <ScrollViewer x:Name="ClickPage" AutomationProperties.AutomationId="page-clicker"
+                                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                      Focusable="False" Background="Transparent">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1.03*" />
+                                    <ColumnDefinition Width="0.97*" />
+                                </Grid.ColumnDefinitions>
+
+                                <!-- ============ LEFT COLUMN ============ -->
+                                <StackPanel Grid.Column="0" Margin="0,0,7,0">
+
+                                    <!-- Click Timing -->
+                                    <Border Style="{StaticResource GlassCard}" Padding="18,15" Margin="0,0,0,12">
+                                        <StackPanel>
+                                            <DockPanel LastChildFill="False" Margin="0,0,0,2">
+                                                <TextBlock Text="Click Timing" Style="{StaticResource T.Title}" />
+                                                <TextBlock x:Name="CpsText" AutomationProperties.AutomationId="cps" DockPanel.Dock="Right"
+                                                           HorizontalAlignment="Right" Style="{StaticResource T.Caption}"
+                                                           Text="20 clicks / sec" />
+                                            </DockPanel>
+
+                                            <!-- Live-tunable while the clicker runs -->
+                                            <StackPanel x:Name="ClickTimingLivePanel">
+                                                <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                    <TextBlock x:Name="ClickSpeedValue" AutomationProperties.AutomationId="speed-value" Text="50"
+                                                               Style="{StaticResource T.Hero}" Foreground="{StaticResource Brush.Text}" />
+                                                    <TextBlock x:Name="ClickSpeedUnit" AutomationProperties.AutomationId="speed-unit" Text="ms"
+                                                               Style="{StaticResource T.Label}" Margin="8,0,0,8" VerticalAlignment="Bottom" FontSize="14" />
+                                                </StackPanel>
+
+                                                <Slider x:Name="ClickSlider" AutomationProperties.AutomationId="click-slider" Style="{StaticResource GlassSlider}"
+                                                        Minimum="1" Maximum="1000" Value="50" Margin="0,-2,0,0"
+                                                        ValueChanged="ClickSlider_ValueChanged" />
+
+                                                <Grid Margin="0,6,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="Interval" Style="{StaticResource T.Label}" VerticalAlignment="Center" />
+                                                    <TextBox x:Name="ClickIntervalBox" AutomationProperties.AutomationId="click-interval"
+                                                             Grid.Column="1" Margin="10,0,10,0" Padding="9,6" FontSize="13"
+                                                             Style="{StaticResource GlassTextBox}"
+                                                             TextChanged="ClickIntervalBox_TextChanged"
+                                                             LostKeyboardFocus="ClickIntBox_LostKeyboardFocus" />
+                                                    <Border Grid.Column="2" Style="{StaticResource InnerWell}" Padding="3">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <ToggleButton x:Name="UnitMs" AutomationProperties.AutomationId="unit-ms" Content="ms"
+                                                                          Style="{StaticResource SegmentButton}" Padding="9,5" Tag="unit:ms"
+                                                                          Checked="ClickSeg_Checked" Unchecked="ClickSeg_Unchecked" />
+                                                            <ToggleButton x:Name="UnitS" AutomationProperties.AutomationId="unit-s" Content="sec"
+                                                                          Style="{StaticResource SegmentButton}" Padding="9,5" Tag="unit:s"
+                                                                          Checked="ClickSeg_Checked" Unchecked="ClickSeg_Unchecked" />
+                                                            <ToggleButton x:Name="UnitMin" AutomationProperties.AutomationId="unit-min" Content="min"
+                                                                          Style="{StaticResource SegmentButton}" Padding="9,5" Tag="unit:min"
+                                                                          Checked="ClickSeg_Checked" Unchecked="ClickSeg_Unchecked" />
+                                                            <ToggleButton x:Name="UnitHr" AutomationProperties.AutomationId="unit-hr" Content="hr"
+                                                                          Style="{StaticResource SegmentButton}" Padding="9,5" Tag="unit:hr"
+                                                                          Checked="ClickSeg_Checked" Unchecked="ClickSeg_Unchecked" />
+                                                        </StackPanel>
+                                                    </Border>
+                                                </Grid>
+
+                                                <Grid Margin="0,9,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel VerticalAlignment="Center">
+                                                        <TextBlock Text="Click duration" Style="{StaticResource T.Label}" />
+                                                        <TextBlock Text="Press hold time per click, ms" Style="{StaticResource T.Caption}"
+                                                                   Margin="0,1,0,0" />
+                                                    </StackPanel>
+                                                    <TextBox x:Name="ClickHoldBox" AutomationProperties.AutomationId="click-hold" Grid.Column="1"
+                                                             Width="78" Padding="9,6" FontSize="13" Style="{StaticResource GlassTextBox}"
+                                                             TextChanged="ClickHoldBox_TextChanged"
+                                                             LostKeyboardFocus="ClickIntBox_LostKeyboardFocus" />
+                                                </Grid>
+                                            </StackPanel>
+
+                                            <Border Height="1" Background="{StaticResource Brush.Hairline}" Margin="0,12,0,10" />
+
+                                            <!-- Start delay and stop limits -->
+                                            <StackPanel x:Name="ClickLimitsPanel">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel VerticalAlignment="Center">
+                                                        <TextBlock Text="Start delay" Style="{StaticResource T.Label}" />
+                                                        <TextBlock Text="Wait before the first click, ms" Style="{StaticResource T.Caption}"
+                                                                   Margin="0,1,0,0" />
+                                                    </StackPanel>
+                                                    <TextBox x:Name="ClickDelayBox" AutomationProperties.AutomationId="click-delay" Grid.Column="1"
+                                                             Width="78" Padding="9,6" FontSize="13" Style="{StaticResource GlassTextBox}"
+                                                             TextChanged="ClickDelayBox_TextChanged"
+                                                             LostKeyboardFocus="ClickIntBox_LostKeyboardFocus" />
+                                                </Grid>
+
+                                                <TextBlock Text="Stop after" Style="{StaticResource T.Label}" Margin="0,10,0,0" />
+                                                <Border Style="{StaticResource InnerWell}" Padding="3" Margin="0,6,0,0">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <ToggleButton x:Name="StopInfiniteBtn" AutomationProperties.AutomationId="stop-infinite"
+                                                                      Grid.Column="0" Content="Infinite" Style="{StaticResource SegmentButton}"
+                                                                      Padding="6,5" Tag="stop:Infinite"
+                                                                      Checked="ClickSeg_Checked" Unchecked="ClickSeg_Unchecked" />
+                                                        <ToggleButton x:Name="StopClicksBtn" AutomationProperties.AutomationId="stop-clicks"
+                                                                      Grid.Column="1" Content="Clicks" Style="{StaticResource SegmentButton}"
+                                                                      Padding="6,5" Tag="stop:Clicks"
+                                                                      Checked="ClickSeg_Checked" Unchecked="ClickSeg_Unchecked" />
+                                                        <ToggleButton x:Name="StopTimerBtn" AutomationProperties.AutomationId="stop-timer"
+                                                                      Grid.Column="2" Content="Timer" Style="{StaticResource SegmentButton}"
+                                                                      Padding="6,5" Tag="stop:Timer"
+                                                                      Checked="ClickSeg_Checked" Unchecked="ClickSeg_Unchecked" />
+                                                    </Grid>
+                                                </Border>
+
+                                                <Grid Margin="0,8,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel x:Name="StopCountPanel" Margin="0,0,5,0">
+                                                        <TextBlock Text="Click limit" Style="{StaticResource T.Caption}" Margin="2,0,0,4" />
+                                                        <TextBox x:Name="ClickStopCountBox" AutomationProperties.AutomationId="click-stop-count"
+                                                                 Padding="9,6" FontSize="13" Style="{StaticResource GlassTextBox}"
+                                                                 TextChanged="ClickStopCountBox_TextChanged"
+                                                                 LostKeyboardFocus="ClickIntBox_LostKeyboardFocus" />
+                                                    </StackPanel>
+                                                    <StackPanel x:Name="StopTimerPanel" Grid.Column="1" Margin="5,0,0,0">
+                                                        <TextBlock Text="Time limit (seconds)" Style="{StaticResource T.Caption}" Margin="2,0,0,4" />
+                                                        <TextBox x:Name="ClickStopTimerBox" AutomationProperties.AutomationId="click-stop-timer"
+                                                                 Padding="9,6" FontSize="13" Style="{StaticResource GlassTextBox}"
+                                                                 TextChanged="ClickStopTimerBox_TextChanged"
+                                                                 LostKeyboardFocus="ClickIntBox_LostKeyboardFocus" />
+                                                    </StackPanel>
+                                                </Grid>
+
+                                                <TextBlock x:Name="ClickLimitHint" Style="{StaticResource T.Caption}" TextWrapping="Wrap"
+                                                           Margin="0,8,0,0"
+                                                           Text="Limits stop the run automatically. Stop or the hotkey end it early." />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Click & Target -->
+                                    <Border x:Name="ClickTargetCard" Style="{StaticResource GlassCard}" Padding="18,15" Margin="0,0,0,12">
+                                        <StackPanel>
+                                            <TextBlock Text="Click &amp; Target" Style="{StaticResource T.Title}" />
+
+                                            <Grid Margin="0,10,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="92" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="Mouse button" Style="{StaticResource T.Label}" VerticalAlignment="Center" />
+                                                <Border Grid.Column="1" Style="{StaticResource InnerWell}" Padding="3">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <ToggleButton x:Name="BtnLeft" AutomationProperties.AutomationId="btn-left" Grid.Column="0"
+                                                                      Content="Left" Style="{StaticResource SegmentButton}" Padding="6,5"
+                                                                      Tag="button:Left" Checked="ClickSeg_Checked" Unchecked="ClickSeg_Unchecked" />
+                                                        <ToggleButton x:Name="BtnRight" AutomationProperties.AutomationId="btn-right" Grid.Column="1"
+                                                                      Content="Right" Style="{StaticResource SegmentButton}" Padding="6,5"
+                                                                      Tag="button:Right" Checked="ClickSeg_Checked" Unchecked="ClickSeg_Unchecked" />
+                                                        <ToggleButton x:Name="BtnMiddle" AutomationProperties.AutomationId="btn-middle" Grid.Column="2"
+                                                                      Content="Middle" Style="{StaticResource SegmentButton}" Padding="6,5"
+                                                                      Tag="button:Middle" Checked="ClickSeg_Checked" Unchecked="ClickSeg_Unchecked" />
+                                                    </Grid>
+                                                </Border>
+                                            </Grid>
+
+                                            <Grid Margin="0,7,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="92" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="Click type" Style="{StaticResource T.Label}" VerticalAlignment="Center" />
+                                                <Border Grid.Column="1" Style="{StaticResource InnerWell}" Padding="3">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <ToggleButton x:Name="ModeSingle" AutomationProperties.AutomationId="mode-single" Grid.Column="0"
+                                                                      Content="Single" Style="{StaticResource SegmentButton}" Padding="4,5" FontSize="12"
+                                                                      Tag="mode:Single" Checked="ClickSeg_Checked" Unchecked="ClickSeg_Unchecked" />
+                                                        <ToggleButton x:Name="ModeDouble" AutomationProperties.AutomationId="mode-double" Grid.Column="1"
+                                                                      Content="Double" Style="{StaticResource SegmentButton}" Padding="4,5" FontSize="12"
+                                                                      Tag="mode:Double" Checked="ClickSeg_Checked" Unchecked="ClickSeg_Unchecked" />
+                                                        <ToggleButton x:Name="ModeTriple" AutomationProperties.AutomationId="mode-triple" Grid.Column="2"
+                                                                      Content="Triple" Style="{StaticResource SegmentButton}" Padding="4,5" FontSize="12"
+                                                                      Tag="mode:Triple" Checked="ClickSeg_Checked" Unchecked="ClickSeg_Unchecked" />
+                                                        <ToggleButton x:Name="ModeHold" AutomationProperties.AutomationId="mode-hold" Grid.Column="3"
+                                                                      Content="Hold" Style="{StaticResource SegmentButton}" Padding="4,5" FontSize="12"
+                                                                      Tag="mode:Hold" Checked="ClickSeg_Checked" Unchecked="ClickSeg_Unchecked" />
+                                                    </Grid>
+                                                </Border>
+                                            </Grid>
+
+                                            <Grid Margin="0,7,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="92" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="Target" Style="{StaticResource T.Label}" VerticalAlignment="Center" />
+                                                <Border Grid.Column="1" Style="{StaticResource InnerWell}" Padding="3">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <ToggleButton x:Name="TargetCursor" AutomationProperties.AutomationId="target-cursor" Grid.Column="0"
+                                                                      Content="Cursor" Style="{StaticResource SegmentButton}" Padding="6,5"
+                                                                      Tag="target:Cursor" Checked="ClickSeg_Checked" Unchecked="ClickSeg_Unchecked" />
+                                                        <ToggleButton x:Name="TargetFixed" AutomationProperties.AutomationId="target-fixed" Grid.Column="1"
+                                                                      Content="Fixed" Style="{StaticResource SegmentButton}" Padding="6,5"
+                                                                      Tag="target:Fixed" Checked="ClickSeg_Checked" Unchecked="ClickSeg_Unchecked" />
+                                                        <ToggleButton x:Name="TargetSequence" AutomationProperties.AutomationId="target-sequence" Grid.Column="2"
+                                                                      Content="Sequence" Style="{StaticResource SegmentButton}" Padding="6,5" FontSize="12"
+                                                                      Tag="target:Sequence" Checked="ClickSeg_Checked" Unchecked="ClickSeg_Unchecked" />
+                                                    </Grid>
+                                                </Border>
+                                            </Grid>
+
+                                            <!-- Fixed coordinates -->
+                                            <Border x:Name="FixedTargetPanel" Style="{StaticResource InnerWell}" Padding="10,8" Margin="0,9,0,0"
+                                                    Visibility="Collapsed">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="X" Style="{StaticResource T.Caption}" VerticalAlignment="Center" />
+                                                    <TextBox x:Name="FixedXBox" AutomationProperties.AutomationId="fixed-x" Width="62" Margin="6,0,0,0"
+                                                             Padding="7,5" FontSize="12.5" Style="{StaticResource GlassTextBox}"
+                                                             TextChanged="FixedCoordinateBox_TextChanged"
+                                                             LostKeyboardFocus="ClickIntBox_LostKeyboardFocus" />
+                                                    <TextBlock Text="Y" Style="{StaticResource T.Caption}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                                                    <TextBox x:Name="FixedYBox" AutomationProperties.AutomationId="fixed-y" Width="62" Margin="6,0,0,0"
+                                                             Padding="7,5" FontSize="12.5" Style="{StaticResource GlassTextBox}"
+                                                             TextChanged="FixedCoordinateBox_TextChanged"
+                                                             LostKeyboardFocus="ClickIntBox_LostKeyboardFocus" />
+                                                    <Button x:Name="UseCursorBtn" AutomationProperties.AutomationId="use-cursor" Content="Use cursor"
+                                                            Style="{StaticResource GlassButton}" Padding="9,5" FontSize="11.5"
+                                                            Margin="8,0,0,0" Click="UseCursor_Click" />
+                                                </StackPanel>
+                                            </Border>
+
+                                            <!-- Ordered multi-point targets -->
+                                            <StackPanel x:Name="SequenceTargetPanel" Margin="0,9,0,0" Visibility="Collapsed">
+                                                <Border Style="{StaticResource InnerWell}" Padding="4" MinHeight="64" MaxHeight="112">
+                                                    <Grid>
+                                                        <ListBox x:Name="PointsList" AutomationProperties.AutomationId="points-list"
+                                                                 Style="{StaticResource GlassListBox}">
+                                                            <ListBox.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <TextBlock Text="{Binding}" Foreground="{StaticResource Brush.Text}" FontSize="12" />
+                                                                </DataTemplate>
+                                                            </ListBox.ItemTemplate>
+                                                        </ListBox>
+                                                        <TextBlock x:Name="PointsEmptyText" Text="No targets yet — pick points on screen."
+                                                                   Style="{StaticResource T.Caption}" HorizontalAlignment="Center"
+                                                                   VerticalAlignment="Center" IsHitTestVisible="False" />
+                                                    </Grid>
+                                                </Border>
+                                                <Grid Margin="0,8,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="1.3*" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Button x:Name="PickPointsBtn" AutomationProperties.AutomationId="pick-points" Grid.Column="0"
+                                                            Content="Pick targets" Style="{StaticResource AccentButton}"
+                                                            Padding="8,6" FontSize="12" Margin="0,0,4,0" Click="PickPoints_Click" />
+                                                    <Button x:Name="RemovePointBtn" AutomationProperties.AutomationId="remove-point" Grid.Column="1"
+                                                            Content="Remove" Style="{StaticResource GlassButton}"
+                                                            Padding="8,6" FontSize="12" Margin="4,0" Click="RemovePoint_Click" />
+                                                    <Button x:Name="ClearPointsBtn" AutomationProperties.AutomationId="clear-points" Grid.Column="2"
+                                                            Content="Clear" Style="{StaticResource GlassButton}"
+                                                            Padding="8,6" FontSize="12" Margin="4,0,0,0" Click="ClearPoints_Click" />
+                                                </Grid>
+                                                <TextBlock x:Name="PointsSummaryText" Style="{StaticResource T.Caption}" TextWrapping="Wrap"
+                                                           Margin="2,7,0,0" Text="Clicks visit the numbered targets in order, then repeat." />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Profiles -->
+                                    <Border x:Name="ClickProfilesCard" Style="{StaticResource GlassCard}" Padding="18,15" Margin="0,0,0,12">
+                                        <StackPanel>
+                                            <DockPanel LastChildFill="False">
+                                                <TextBlock Text="Profiles" Style="{StaticResource T.Title}" />
+                                                <TextBlock x:Name="ProfileCountText" AutomationProperties.AutomationId="profile-count"
+                                                           DockPanel.Dock="Right" Style="{StaticResource T.Caption}" Text="0 saved" />
+                                            </DockPanel>
+                                            <Grid Margin="0,10,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox x:Name="ProfileNameBox" AutomationProperties.AutomationId="profile-name"
+                                                         Style="{StaticResource GlassTextBox}" Padding="10,6" FontSize="13" />
+                                                <Button x:Name="ProfileSaveBtn" AutomationProperties.AutomationId="profile-save" Grid.Column="1"
+                                                        Content="Save" Style="{StaticResource GlassButton}" Padding="14,6" FontSize="12"
+                                                        Margin="8,0,0,0" Click="ProfileSave_Click" />
+                                            </Grid>
+                                            <Border Style="{StaticResource InnerWell}" Padding="4" Margin="0,8,0,0" MinHeight="48" MaxHeight="96">
+                                                <Grid>
+                                                    <ListBox x:Name="ProfileList" AutomationProperties.AutomationId="profile-list"
+                                                             Style="{StaticResource GlassListBox}"
+                                                             SelectionChanged="ProfileList_SelectionChanged">
+                                                        <ListBox.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <TextBlock Text="{Binding}" Foreground="{StaticResource Brush.Text}"
+                                                                           FontSize="12.5" TextTrimming="CharacterEllipsis" />
+                                                            </DataTemplate>
+                                                        </ListBox.ItemTemplate>
+                                                    </ListBox>
+                                                    <TextBlock x:Name="ProfilesEmptyText" Text="No saved profiles yet"
+                                                               Style="{StaticResource T.Caption}" HorizontalAlignment="Center"
+                                                               VerticalAlignment="Center" IsHitTestVisible="False" />
+                                                </Grid>
+                                            </Border>
+                                            <Grid Margin="0,8,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Button x:Name="ProfileLoadBtn" AutomationProperties.AutomationId="profile-load" Grid.Column="0"
+                                                        Content="Load" Style="{StaticResource GlassButton}" Padding="6,6" FontSize="11.5"
+                                                        Margin="0,0,3,0" Click="ProfileLoad_Click" />
+                                                <Button x:Name="ProfileDeleteBtn" AutomationProperties.AutomationId="profile-delete" Grid.Column="1"
+                                                        Content="Delete" Style="{StaticResource GlassButton}" Padding="6,6" FontSize="11.5"
+                                                        Margin="3,0" Click="ProfileDelete_Click" />
+                                                <Button x:Name="ProfileExportBtn" AutomationProperties.AutomationId="profile-export" Grid.Column="2"
+                                                        Content="Export" Style="{StaticResource GlassButton}" Padding="6,6" FontSize="11.5"
+                                                        Margin="3,0" Click="ProfileExport_Click" />
+                                                <Button x:Name="ProfileImportBtn" AutomationProperties.AutomationId="profile-import" Grid.Column="3"
+                                                        Content="Import" Style="{StaticResource GlassButton}" Padding="6,6" FontSize="11.5"
+                                                        Margin="3,0,0,0" Click="ProfileImport_Click" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+
+                                <!-- ============ RIGHT COLUMN ============ -->
+                                <StackPanel Grid.Column="1" Margin="7,0,0,0">
+
+                                    <!-- Control -->
+                                    <Border Style="{StaticResource GlassCard}" Padding="18,15" Margin="0,0,0,12">
+                                        <StackPanel>
+                                            <DockPanel LastChildFill="False">
+                                                <TextBlock Text="Control" Style="{StaticResource T.Title}" />
+                                                <Border DockPanel.Dock="Right" Style="{StaticResource Chip}" HorizontalAlignment="Right">
+                                                    <TextBlock x:Name="ClickStateText" AutomationProperties.AutomationId="click-state" Text="Idle"
+                                                               Style="{StaticResource T.Caption}" />
+                                                </Border>
+                                            </DockPanel>
+
+                                            <Grid Margin="0,12,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Button x:Name="ClickToggleBtn" AutomationProperties.AutomationId="click-toggle" Height="46"
+                                                        Style="{StaticResource ActionToggleButton}"
+                                                        Content="Start (F6)" ui:ActionToggle.ActiveContent="Stop (F6)"
+                                                        Click="ClickToggle_Click" />
+                                                <Border Grid.Column="1" Style="{StaticResource Chip}" Margin="10,0,0,0"
+                                                        VerticalAlignment="Center" Padding="10,5">
+                                                    <TextBlock x:Name="ClickHotkeyChip" Text="F6"
+                                                               Style="{StaticResource T.Caption}"
+                                                               Foreground="{StaticResource Brush.Text}" />
+                                                </Border>
+                                            </Grid>
+
+                                            <Border Style="{StaticResource InnerWell}" Margin="0,12,0,0" Padding="14,10">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel>
+                                                        <TextBlock Text="Clicks sent" Style="{StaticResource T.Caption}" />
+                                                        <TextBlock x:Name="ClickCountText" AutomationProperties.AutomationId="click-count" Text="0"
+                                                                   Style="{StaticResource T.Value}" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1">
+                                                        <TextBlock Text="Elapsed" Style="{StaticResource T.Caption}" />
+                                                        <TextBlock x:Name="ClickElapsedText" AutomationProperties.AutomationId="click-elapsed" Text="0.0 s"
+                                                                   Style="{StaticResource T.Value}" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+
+                                            <TextBlock x:Name="ClickPhaseText" AutomationProperties.AutomationId="click-phase" Margin="2,10,0,2"
+                                                       Style="{StaticResource T.Caption}" TextWrapping="Wrap"
+                                                       Text="Single Left click at the cursor · runs until stopped" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Humanization -->
+                                    <Border x:Name="ClickHumanCard" Style="{StaticResource GlassCard}" Padding="18,15" Margin="0,0,0,12">
+                                        <StackPanel>
+                                            <Grid>
+                                                <StackPanel Margin="0,0,104,0">
+                                                    <TextBlock Text="Humanization" Style="{StaticResource T.Title}" />
+                                                    <TextBlock Text="Anti-detection timing and placement spread" Style="{StaticResource T.Caption}"
+                                                               Margin="0,2,0,0" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                                <ToggleButton x:Name="TglJitter" AutomationProperties.AutomationId="tgl-jitter"
+                                                              AutomationProperties.Name="Random interval"
+                                                              Style="{StaticResource GlassToggle}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                              Checked="Jitter_Toggled" Unchecked="Jitter_Toggled" />
+                                            </Grid>
+                                            <Grid x:Name="JitterRow" Margin="0,8,0,0" IsEnabled="False" Opacity="0.45">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Slider x:Name="JitterSlider" AutomationProperties.AutomationId="jitter-slider"
+                                                        Style="{StaticResource GlassSlider}" Minimum="0" Maximum="1000" Value="12"
+                                                        ValueChanged="JitterSlider_ValueChanged" />
+                                                <TextBlock x:Name="JitterValue" AutomationProperties.AutomationId="jitter-value" Grid.Column="1"
+                                                           Text="±12 ms" Style="{StaticResource T.Caption}" Margin="12,0,0,0"
+                                                           VerticalAlignment="Center" />
+                                            </Grid>
+                                            <TextBlock Text="Random interval · adds ± ms spread to each wait" Style="{StaticResource T.Caption}"
+                                                       Margin="2,2,0,0" />
+
+                                            <Border Height="1" Background="{StaticResource Brush.Hairline}" Margin="0,10,0,9" />
+
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                                                    <TextBlock Text="Target jitter" Style="{StaticResource T.Label}" />
+                                                    <TextBlock Text="Random ± px offset on fixed or sequence targets"
+                                                               Style="{StaticResource T.Caption}" Margin="0,1,0,0" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                                <TextBox x:Name="PosJitterBox" AutomationProperties.AutomationId="pos-jitter" Grid.Column="1"
+                                                         Width="66" Padding="8,6" FontSize="13" Style="{StaticResource GlassTextBox}"
+                                                         TextChanged="PosJitterBox_TextChanged"
+                                                         LostKeyboardFocus="ClickIntBox_LostKeyboardFocus" />
+                                            </Grid>
+                                            <Grid Margin="0,9,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                                                    <TextBlock Text="Hold jitter" Style="{StaticResource T.Label}" />
+                                                    <TextBlock Text="Random ± % spread on each press duration"
+                                                               Style="{StaticResource T.Caption}" Margin="0,1,0,0" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                                <TextBox x:Name="HoldJitterBox" AutomationProperties.AutomationId="hold-jitter" Grid.Column="1"
+                                                         Width="66" Padding="8,6" FontSize="13" Style="{StaticResource GlassTextBox}"
+                                                         TextChanged="HoldJitterBox_TextChanged"
+                                                         LostKeyboardFocus="ClickIntBox_LostKeyboardFocus" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Visual Trigger -->
+                                    <Border x:Name="ClickVisualCard" Style="{StaticResource GlassCard}" Padding="18,15" Margin="0,0,0,12">
+                                        <StackPanel>
+                                            <DockPanel LastChildFill="False">
+                                                <TextBlock Text="Visual Trigger" Style="{StaticResource T.Title}" />
+                                                <TextBlock x:Name="VisualSummaryText" DockPanel.Dock="Right" Style="{StaticResource T.Caption}"
+                                                           Text="Clicks run freely" VerticalAlignment="Center" />
+                                            </DockPanel>
+                                            <TextBlock Text="Only click while a colour or image is on screen" Style="{StaticResource T.Caption}"
+                                                       Margin="0,2,0,0" TextWrapping="Wrap" />
+
+                                            <Border Style="{StaticResource InnerWell}" Padding="3" Margin="0,10,0,0">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <ToggleButton x:Name="VisualOffBtn" AutomationProperties.AutomationId="visual-off" Grid.Column="0"
+                                                                  Content="Off" Style="{StaticResource SegmentButton}" Padding="6,5"
+                                                                  Tag="visual:Off" Checked="ClickSeg_Checked" Unchecked="ClickSeg_Unchecked" />
+                                                    <ToggleButton x:Name="VisualPixelBtn" AutomationProperties.AutomationId="visual-pixel" Grid.Column="1"
+                                                                  Content="Pixel" Style="{StaticResource SegmentButton}" Padding="6,5"
+                                                                  Tag="visual:Pixel" Checked="ClickSeg_Checked" Unchecked="ClickSeg_Unchecked" />
+                                                    <ToggleButton x:Name="VisualImageBtn" AutomationProperties.AutomationId="visual-image" Grid.Column="2"
+                                                                  Content="Image" Style="{StaticResource SegmentButton}" Padding="6,5"
+                                                                  Tag="visual:Image" Checked="ClickSeg_Checked" Unchecked="ClickSeg_Unchecked" />
+                                                </Grid>
+                                            </Border>
+
+                                            <StackPanel x:Name="VisualSharedPanel" Margin="0,9,0,0" Visibility="Collapsed">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Orientation="Horizontal" Margin="0,0,6,0">
+                                                        <TextBlock Text="Tolerance" Style="{StaticResource T.Caption}" VerticalAlignment="Center" />
+                                                        <TextBox x:Name="VisualToleranceBox" AutomationProperties.AutomationId="visual-tolerance"
+                                                                 Width="50" Margin="6,0,0,0" Padding="7,5" FontSize="12.5"
+                                                                 Style="{StaticResource GlassTextBox}"
+                                                                 TextChanged="VisualToleranceBox_TextChanged"
+                                                                 LostKeyboardFocus="ClickIntBox_LostKeyboardFocus" />
+                                                        <TextBlock Text="%" Style="{StaticResource T.Caption}" VerticalAlignment="Center" Margin="4,0,0,0" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="6,0,0,0">
+                                                        <TextBlock Text="Scan" Style="{StaticResource T.Caption}" VerticalAlignment="Center" />
+                                                        <TextBox x:Name="VisualScanBox" AutomationProperties.AutomationId="visual-scan"
+                                                                 Width="56" Margin="6,0,0,0" Padding="7,5" FontSize="12.5"
+                                                                 Style="{StaticResource GlassTextBox}"
+                                                                 TextChanged="VisualScanBox_TextChanged"
+                                                                 LostKeyboardFocus="ClickIntBox_LostKeyboardFocus" />
+                                                        <TextBlock Text="ms" Style="{StaticResource T.Caption}" VerticalAlignment="Center" Margin="4,0,0,0" />
+                                                    </StackPanel>
+                                                </Grid>
+
+                                                <!-- Pixel colour -->
+                                                <StackPanel x:Name="VisualPixelPanel" Margin="0,9,0,0">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Text="Colour" Style="{StaticResource T.Caption}" VerticalAlignment="Center" />
+                                                        <TextBox x:Name="VisualColorBox" AutomationProperties.AutomationId="visual-color" Grid.Column="1"
+                                                                 Width="84" Margin="8,0,0,0" Padding="8,5" FontSize="12.5"
+                                                                 Style="{StaticResource GlassTextBox}"
+                                                                 TextChanged="VisualColorBox_TextChanged"
+                                                                 LostKeyboardFocus="VisualColorBox_LostKeyboardFocus" />
+                                                        <Border x:Name="VisualColorSwatch" Grid.Column="2" Width="26" Height="26"
+                                                                CornerRadius="8" Margin="7,0,0,0" Background="#FFFFFF"
+                                                                BorderBrush="#44FFFFFF" BorderThickness="1" />
+                                                        <Button x:Name="VisualPickBtn" AutomationProperties.AutomationId="visual-pick" Grid.Column="3"
+                                                                Content="Pick screen" Style="{StaticResource GlassButton}" HorizontalAlignment="Right"
+                                                                Padding="9,5" FontSize="11.5" Click="VisualPick_Click" />
+                                                    </Grid>
+                                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                                        <TextBlock Text="Sample at" Style="{StaticResource T.Caption}" VerticalAlignment="Center" />
+                                                        <TextBlock Text="X" Style="{StaticResource T.Caption}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                                                        <TextBox x:Name="VisualXBox" AutomationProperties.AutomationId="visual-x" Width="58" Margin="5,0,0,0"
+                                                                 Padding="7,5" FontSize="12.5" Style="{StaticResource GlassTextBox}"
+                                                                 TextChanged="VisualPixelBox_TextChanged"
+                                                                 LostKeyboardFocus="ClickIntBox_LostKeyboardFocus" />
+                                                        <TextBlock Text="Y" Style="{StaticResource T.Caption}" VerticalAlignment="Center" Margin="9,0,0,0" />
+                                                        <TextBox x:Name="VisualYBox" AutomationProperties.AutomationId="visual-y" Width="58" Margin="5,0,0,0"
+                                                                 Padding="7,5" FontSize="12.5" Style="{StaticResource GlassTextBox}"
+                                                                 TextChanged="VisualPixelBox_TextChanged"
+                                                                 LostKeyboardFocus="ClickIntBox_LostKeyboardFocus" />
+                                                        <TextBlock Text="screen px" Style="{StaticResource T.Caption}" VerticalAlignment="Center" Margin="7,0,0,0" />
+                                                    </StackPanel>
+                                                </StackPanel>
+
+                                                <!-- Image / icon search -->
+                                                <StackPanel x:Name="VisualImagePanel" Margin="0,9,0,0" Visibility="Collapsed">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBox x:Name="VisualImageBox" AutomationProperties.AutomationId="visual-image-path"
+                                                                 Padding="9,5" FontSize="12" Style="{StaticResource GlassTextBox}"
+                                                                 TextChanged="VisualImageBox_TextChanged" />
+                                                        <Button x:Name="VisualBrowseBtn" AutomationProperties.AutomationId="visual-browse" Grid.Column="1"
+                                                                Content="Browse" Style="{StaticResource GlassButton}" Padding="10,5" FontSize="11.5"
+                                                                Margin="6,0,0,0" Click="VisualBrowse_Click" />
+                                                    </Grid>
+                                                    <Grid Margin="0,8,0,0">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel Margin="0,0,4,0">
+                                                            <TextBlock Text="X" Style="{StaticResource T.Caption}" Margin="2,0,0,3" />
+                                                            <TextBox x:Name="VisualRegionXBox" AutomationProperties.AutomationId="visual-region-x"
+                                                                     Padding="5,5" FontSize="12" TextAlignment="Center"
+                                                                     Style="{StaticResource GlassTextBox}"
+                                                                     TextChanged="VisualRegionBox_TextChanged"
+                                                                     LostKeyboardFocus="ClickIntBox_LostKeyboardFocus" />
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="1" Margin="2,0">
+                                                            <TextBlock Text="Y" Style="{StaticResource T.Caption}" Margin="2,0,0,3" />
+                                                            <TextBox x:Name="VisualRegionYBox" AutomationProperties.AutomationId="visual-region-y"
+                                                                     Padding="5,5" FontSize="12" TextAlignment="Center"
+                                                                     Style="{StaticResource GlassTextBox}"
+                                                                     TextChanged="VisualRegionBox_TextChanged"
+                                                                     LostKeyboardFocus="ClickIntBox_LostKeyboardFocus" />
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="2" Margin="2,0">
+                                                            <TextBlock Text="W" Style="{StaticResource T.Caption}" Margin="2,0,0,3" />
+                                                            <TextBox x:Name="VisualRegionWBox" AutomationProperties.AutomationId="visual-region-w"
+                                                                     Padding="5,5" FontSize="12" TextAlignment="Center"
+                                                                     Style="{StaticResource GlassTextBox}"
+                                                                     TextChanged="VisualRegionBox_TextChanged"
+                                                                     LostKeyboardFocus="ClickIntBox_LostKeyboardFocus" />
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="3" Margin="2,0 4,0">
+                                                            <TextBlock Text="H" Style="{StaticResource T.Caption}" Margin="2,0,0,3" />
+                                                            <TextBox x:Name="VisualRegionHBox" AutomationProperties.AutomationId="visual-region-h"
+                                                                     Padding="5,5" FontSize="12" TextAlignment="Center"
+                                                                     Style="{StaticResource GlassTextBox}"
+                                                                     TextChanged="VisualRegionBox_TextChanged"
+                                                                     LostKeyboardFocus="ClickIntBox_LostKeyboardFocus" />
+                                                        </StackPanel>
+                                                        <Button x:Name="VisualRegionFullBtn" AutomationProperties.AutomationId="visual-region-full" Grid.Column="4"
+                                                                Content="Full" Style="{StaticResource GlassButton}" Padding="8,6" FontSize="11.5"
+                                                                VerticalAlignment="Bottom" ToolTip="Search the whole desktop"
+                                                                Click="VisualRegionFull_Click" />
+                                                    </Grid>
+                                                    <TextBlock Text="Screen region to search, in physical pixels" Style="{StaticResource T.Caption}"
+                                                               Margin="2,6,0,0" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Macro -->
+                                    <Border Style="{StaticResource GlassCard}" Padding="18,15" Margin="0,0,0,12">
+                                        <StackPanel>
+                                            <DockPanel LastChildFill="False">
+                                                <TextBlock Text="Macro" Style="{StaticResource T.Title}" />
+                                                <Border DockPanel.Dock="Right" Style="{StaticResource Chip}" HorizontalAlignment="Right">
+                                                    <TextBlock x:Name="MacroStateText" AutomationProperties.AutomationId="macro-state" Text="Idle"
+                                                               Style="{StaticResource T.Caption}" />
+                                                </Border>
+                                            </DockPanel>
+                                            <TextBlock Text="Record mouse moves, clicks, scrolls and keys, then replay them"
+                                                       Style="{StaticResource T.Caption}" Margin="0,2,0,0" TextWrapping="Wrap" />
+
+                                            <Grid Margin="0,10,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Button x:Name="MacroRecordBtn" AutomationProperties.AutomationId="macro-record" Grid.Column="0"
+                                                        Content="Record" Style="{StaticResource GlassButton}" Height="38" Margin="0,0,4,0"
+                                                        Click="MacroRecord_Click" />
+                                                <Button x:Name="MacroPlayBtn" AutomationProperties.AutomationId="macro-play" Grid.Column="1"
+                                                        Style="{StaticResource ActionToggleButton}" FontSize="13" Height="38" Margin="4,0,0,0"
+                                                        Content="Play" ui:ActionToggle.ActiveContent="Stop" Click="MacroPlay_Click" />
+                                                <Border Grid.Column="2" Style="{StaticResource Chip}" Margin="10,0,0,0"
+                                                        VerticalAlignment="Center" Padding="10,5"
+                                                        ToolTip="Macro start / stop hotkey · change it in Settings → Global Hotkeys">
+                                                    <TextBlock x:Name="MacroHotkeyChip" AutomationProperties.AutomationId="macro-hotkey-chip"
+                                                               Text="F7" Style="{StaticResource T.Caption}"
+                                                               Foreground="{StaticResource Brush.Text}" />
+                                                </Border>
+                                            </Grid>
+
+                                            <Grid Margin="0,10,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                                                    <TextBlock x:Name="MacroInfoText" AutomationProperties.AutomationId="macro-info"
+                                                               Text="No macro recorded" Style="{StaticResource T.Label}"
+                                                               Foreground="{StaticResource Brush.Text}" TextWrapping="Wrap" />
+                                                    <TextBlock x:Name="MacroSubText" Style="{StaticResource T.Caption}" Margin="0,2,0,0"
+                                                               Text="F10 stops recording · F7 starts / stops playback" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <TextBlock Text="Loop" Style="{StaticResource T.Caption}" VerticalAlignment="Center"
+                                                               Margin="0,0,8,0" />
+                                                    <ToggleButton x:Name="TglMacroLoop" AutomationProperties.AutomationId="macro-loop"
+                                                                  AutomationProperties.Name="Loop macro" Style="{StaticResource GlassToggle}"
+                                                                  Checked="MacroLoop_Toggled" Unchecked="MacroLoop_Toggled" />
+                                                </StackPanel>
+                                            </Grid>
+
+                                            <Grid Margin="0,10,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock x:Name="MacroHintText" Style="{StaticResource T.Caption}" TextWrapping="Wrap"
+                                                           VerticalAlignment="Center" Margin="2,0,8,0"
+                                                           Text="Recording ignores clicks over GClient. Playback ends held keys and buttons safely." />
+                                                <Button x:Name="MacroClearBtn" AutomationProperties.AutomationId="macro-clear" Grid.Column="1"
+                                                        Content="Clear" Style="{StaticResource GlassButton}" Padding="10,5" FontSize="11.5"
+                                                        VerticalAlignment="Center" Click="MacroClear_Click" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+                        </ScrollViewer>
+
+                        <!-- ===== AUTO TYPER ===== -->
+                        <ScrollViewer x:Name="TypePage" AutomationProperties.AutomationId="page-typer" Visibility="Collapsed"
+                                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                      Focusable="False" Background="Transparent">
+                            <Grid MinHeight="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.05*" />
+                                <ColumnDefinition Width="0.95*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Grid Grid.Column="0" Margin="0,0,7,0">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                            <Border Grid.Row="0" Style="{StaticResource GlassCard}" Padding="20,14"
+                                    Margin="0,0,0,10"
+>
+                                <Grid>
+                                    <DockPanel>
+                                        <StackPanel DockPanel.Dock="Top">
+                                            <DockPanel>
+                                                <TextBlock Text="Messages" Style="{StaticResource T.Title}" />
+                                                <Border DockPanel.Dock="Right" Style="{StaticResource Chip}"
+                                                        HorizontalAlignment="Right">
+                                                    <TextBlock x:Name="MsgCount" AutomationProperties.AutomationId="message-count" Text="0"
+                                                               Style="{StaticResource T.Caption}" />
+                                                </Border>
+                                            </DockPanel>
+                                            <TextBlock Text="Double-click a line to edit it."
+                                                       Style="{StaticResource T.Caption}" Margin="0,3,0,8" />
+                                        </StackPanel>
+
+                                        <Grid DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Button Grid.Column="0" Content="Add" Style="{StaticResource GlassButton}"
+                                                    Padding="10,8" Margin="0,0,4,0" Click="AddMessage_Click" />
+                                            <Button Grid.Column="1" Content="Edit" Style="{StaticResource GlassButton}"
+                                                    Padding="10,8" Margin="4,0" Click="EditMessage_Click" />
+                                            <Button Grid.Column="2" Content="Delete" Style="{StaticResource GlassButton}"
+                                                    Padding="10,8" Margin="4,0" Click="DeleteMessage_Click" />
+                                            <Button Grid.Column="3" Content="Clear" Style="{StaticResource GlassButton}"
+                                                    Padding="10,8" Margin="4,0,0,0" Click="ClearMessages_Click" />
+                                        </Grid>
+
+                                        <Border Style="{StaticResource InnerWell}" Padding="6">
+                                            <ListBox x:Name="MsgList" AutomationProperties.AutomationId="message-list" Style="{StaticResource GlassListBox}"
+                                                     SelectionChanged="MsgList_SelectionChanged"
+                                                     MouseDoubleClick="MsgList_MouseDoubleClick">
+                                                <ListBox.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis"
+                                                                   Foreground="{StaticResource Brush.Text}"
+                                                                   FontSize="12.5" />
+                                                    </DataTemplate>
+                                                </ListBox.ItemTemplate>
+                                            </ListBox>
+                                        </Border>
+                                    </DockPanel>
+                                </Grid>
+                            </Border>
+
+                                <!-- order card -->
+                                <Border Grid.Row="1" Style="{StaticResource GlassCard}" Padding="20,14"
+>
+                                    <Grid>
+                                        <StackPanel>
+                                            <TextBlock Text="Typing Options" Style="{StaticResource T.Title}" />
+                                            <TextBlock Text="Message order" Style="{StaticResource T.Caption}"
+                                                       Margin="0,3,0,0" />
+                                            <Border Style="{StaticResource InnerWell}" Padding="6" Margin="0,8,0,0">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="Auto" />
+                                                        <RowDefinition Height="Auto" />
+                                                    </Grid.RowDefinitions>
+                                                    <ToggleButton x:Name="OrderTop" AutomationProperties.AutomationId="order-top" Grid.Row="0" Grid.Column="0"
+                                                                  Content="Top → Bottom" Style="{StaticResource SegmentButton}"
+                                                                  Padding="20,8" MinWidth="150" Margin="3"
+                                                                  HorizontalAlignment="Center"
+                                                                  IsChecked="True" Checked="Order_Checked"
+                                                                  Tag="Top → Bottom" />
+                                                    <ToggleButton x:Name="OrderBottom" AutomationProperties.AutomationId="order-bottom" Grid.Row="0" Grid.Column="1"
+                                                                  Content="Bottom → Top" Style="{StaticResource SegmentButton}"
+                                                                  Padding="20,8" MinWidth="150" Margin="3"
+                                                                  HorizontalAlignment="Center"
+                                                                  Checked="Order_Checked" Tag="Bottom → Top" />
+                                                    <ToggleButton x:Name="OrderRandom" AutomationProperties.AutomationId="order-random" Grid.Row="1" Grid.Column="0"
+                                                                  Content="Random" Style="{StaticResource SegmentButton}"
+                                                                  Padding="20,8" MinWidth="150" Margin="3"
+                                                                  HorizontalAlignment="Center"
+                                                                  Checked="Order_Checked" Tag="Random" />
+                                                    <ToggleButton x:Name="OrderSelected" AutomationProperties.AutomationId="order-selected" Grid.Row="1" Grid.Column="1"
+                                                                  Content="Selected only" Style="{StaticResource SegmentButton}"
+                                                                  Padding="20,8" MinWidth="150" Margin="3"
+                                                                  HorizontalAlignment="Center"
+                                                                  Checked="Order_Checked" Tag="Selected only" />
+                                                </Grid>
+                                            </Border>
+
+                                            <Grid Margin="0,12,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                                    <DockPanel>
+                                                        <ToggleButton x:Name="TglTypeJitter" AutomationProperties.AutomationId="tgl-type-jitter"
+                                                                      AutomationProperties.Name="Human jitter" Style="{StaticResource GlassToggle}"
+                                                                      DockPanel.Dock="Right" VerticalAlignment="Center"
+                                                                      Checked="TypeJitter_Toggled" Unchecked="TypeJitter_Toggled" />
+                                                        <TextBlock Text="Human jitter" Style="{StaticResource T.Label}"
+                                                                   VerticalAlignment="Center" />
+                                                    </DockPanel>
+                                                    <TextBlock Text="Vary the delay between each keystroke"
+                                                               Style="{StaticResource T.Caption}" Margin="0,2,0,0"
+                                                               TextWrapping="Wrap" />
+                                                </StackPanel>
+
+                                                <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                                                    <DockPanel>
+                                                        <ToggleButton x:Name="TglLineBreak" AutomationProperties.AutomationId="tgl-line-break"
+                                                                      AutomationProperties.Name="Line Break" Style="{StaticResource GlassToggle}"
+                                                                      DockPanel.Dock="Right" VerticalAlignment="Center"
+                                                                      IsChecked="True"
+                                                                      Checked="LineBreak_Toggled" Unchecked="LineBreak_Toggled" />
+                                                        <TextBlock Text="Line Break" Style="{StaticResource T.Label}"
+                                                                   VerticalAlignment="Center" />
+                                                    </DockPanel>
+                                                    <TextBlock x:Name="LineBreakHint" AutomationProperties.AutomationId="line-break-hint"
+                                                               Text="Shift+Enter = new line (no send)"
+                                                               Style="{StaticResource T.Caption}" TextWrapping="Wrap"
+                                                               Margin="0,2,0,0" />
+                                                </StackPanel>
+                                            </Grid>
+
+                                            <Grid x:Name="TypeJitterRow" Margin="0,8,0,0"
+                                                  IsEnabled="False" Opacity="0.45">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Slider x:Name="TypeJitterSlider" AutomationProperties.AutomationId="type-jitter-slider"
+                                                        Style="{StaticResource GlassSlider}"
+                                                        Minimum="0" Maximum="1000" Value="50"
+                                                        SmallChange="10" LargeChange="100"
+                                                        VerticalAlignment="Center"
+                                                        ValueChanged="TypeJitterSlider_ValueChanged" />
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="10,0,0,0"
+                                                            VerticalAlignment="Center">
+                                                    <TextBlock Text="±" Style="{StaticResource T.Caption}"
+                                                               VerticalAlignment="Center" Margin="0,0,4,0" />
+                                                    <TextBox x:Name="TypeJitterBox" AutomationProperties.AutomationId="type-jitter"
+                                                             Width="64" Height="34" Padding="8,3" FontSize="12.5"
+                                                             Style="{StaticResource GlassTextBox}"
+                                                             TextAlignment="Center"
+                                                             ToolTip="Exact jitter in milliseconds (0 - 1000)"
+                                                             TextChanged="TypeJitterBox_TextChanged" />
+                                                    <TextBlock Text="ms" Style="{StaticResource T.Caption}"
+                                                               VerticalAlignment="Center" Margin="6,0,0,0" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </Grid>
+
+                            <Grid Grid.Column="1" Margin="7,0,0,0">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <Border Grid.Row="0" Style="{StaticResource GlassCard}" Padding="20,18" Margin="0,0,0,14"
+>
+                                    <Grid>
+                                        <StackPanel>
+                                            <DockPanel LastChildFill="False">
+                                                <TextBlock Text="Message Rate" Style="{StaticResource T.Title}" />
+                                                <TextBlock x:Name="TypeRateText" AutomationProperties.AutomationId="type-rate" DockPanel.Dock="Right"
+                                                           HorizontalAlignment="Right"
+                                                           Style="{StaticResource T.Caption}"
+                                                           Text="30 / min" />
+                                            </DockPanel>
+                                            <StackPanel Orientation="Horizontal" Margin="0,8,0,2">
+                                                <TextBlock x:Name="TypeDelayValue" AutomationProperties.AutomationId="type-delay-value" Text="2.0" Style="{StaticResource T.Hero}" />
+                                                <TextBlock Text="s between messages" Style="{StaticResource T.Label}"
+                                                           Margin="8,0,0,7" VerticalAlignment="Bottom" FontSize="12" />
+                                            </StackPanel>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Slider x:Name="TypeDelaySlider" AutomationProperties.AutomationId="type-delay-slider" Style="{StaticResource GlassSlider}"
+                                                        Minimum="200" Maximum="30000" Value="2000"
+                                                        VerticalAlignment="Center"
+                                                        ValueChanged="TypeDelaySlider_ValueChanged" />
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="10,0,0,0"
+                                                            VerticalAlignment="Center">
+                                                    <TextBox x:Name="TypeDelayBox" AutomationProperties.AutomationId="type-delay"
+                                                             Width="84" Height="34" Padding="8,3" FontSize="12.5"
+                                                             Style="{StaticResource GlassTextBox}"
+                                                             TextAlignment="Center"
+                                                             ToolTip="Exact interval in seconds (0.2 - 30)"
+                                                             TextChanged="TypeDelayBox_TextChanged" />
+                                                    <TextBlock Text="s" Style="{StaticResource T.Caption}"
+                                                               Margin="6,0,0,0" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Grid>
+                                            <Grid Margin="0,12,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="Typing speed" Style="{StaticResource RowLabel}" />
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <TextBox x:Name="TypeCharBox" AutomationProperties.AutomationId="type-char" Width="86"
+                                                             Style="{StaticResource GlassTextBox}"
+                                                             TextAlignment="Center"
+                                                             TextChanged="TypeCharBox_TextChanged" />
+                                                    <TextBlock Text="ms / char" Style="{StaticResource T.Caption}"
+                                                               Margin="8,0,0,0" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Grid>
+                                            <Slider x:Name="TypeCharSlider" AutomationProperties.AutomationId="type-char-slider" Style="{StaticResource GlassSlider}"
+                                                    Minimum="0" Maximum="500" Value="6"
+                                                    Margin="0,8,0,0" SmallChange="1" LargeChange="25"
+                                                    ValueChanged="TypeCharSlider_ValueChanged" />
+                                            <Grid Margin="0,8,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="Repeat" Style="{StaticResource RowLabel}" />
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal"
+                                                            HorizontalAlignment="Left" Margin="16,0,0,0"
+                                                            VerticalAlignment="Center">
+                                                    <TextBox x:Name="TypeRepeatBox" AutomationProperties.AutomationId="type-repeat" Width="64"
+                                                             Style="{StaticResource GlassTextBox}"
+                                                             TextAlignment="Center"
+                                                             TextChanged="TypeRepeatBox_TextChanged" />
+                                                    <TextBlock Text="loops" Style="{StaticResource T.Caption}"
+                                                               Margin="8,0,0,0" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                                <ToggleButton x:Name="TglInfinite" AutomationProperties.AutomationId="tgl-infinite" AutomationProperties.Name="Repeat forever" Grid.Column="2"
+                                                              Style="{StaticResource GlassToggle}"
+                                                              VerticalAlignment="Center"
+                                                              ToolTip="Repeat forever"
+                                                              Checked="Infinite_Toggled" Unchecked="Infinite_Toggled" />
+                                            </Grid>
+                                            <Grid Margin="0,12,0,0">
+                                                <StackPanel>
+                                                    <TextBlock Text="Press Enter after each message"
+                                                               Style="{StaticResource T.Label}" />
+                                                </StackPanel>
+                                                <ToggleButton x:Name="TglEnter" AutomationProperties.AutomationId="tgl-enter" AutomationProperties.Name="Press Enter after each message" Style="{StaticResource GlassToggle}"
+                                                              HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                              IsChecked="True" Checked="Option_Toggled" Unchecked="Option_Toggled" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+
+                                <Border Grid.Row="1" Style="{StaticResource GlassCard}" Padding="20,18"
+                                        VerticalAlignment="Stretch"
+>
+                                    <Grid>
+                                        <StackPanel>
+                                            <DockPanel LastChildFill="False">
+                                                <TextBlock Text="Typing" Style="{StaticResource T.Title}" />
+                                                <Border DockPanel.Dock="Right" Style="{StaticResource Chip}"
+                                                        HorizontalAlignment="Right" Margin="14,0,0,0">
+                                                    <TextBlock x:Name="TypeStateText" AutomationProperties.AutomationId="type-state" Text="Idle"
+                                                               Style="{StaticResource T.Caption}" />
+                                                </Border>
+                                                <TextBlock x:Name="TypeSentText" AutomationProperties.AutomationId="type-sent" Text="0 sent" DockPanel.Dock="Right"
+                                                           Style="{StaticResource T.Caption}"
+                                                           VerticalAlignment="Center" Margin="10,0,0,0" />
+                                            </DockPanel>
+                                            <Grid Margin="0,12,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Button x:Name="TypeToggleBtn" AutomationProperties.AutomationId="type-toggle" Height="48"
+                                                        Style="{StaticResource ActionToggleButton}"
+                                                        Content="Start (F9)"
+                                                        ui:ActionToggle.ActiveContent="Pause (F9)"
+                                                        Click="TypeToggle_Click" />
+                                                <Button x:Name="TypeResetBtn" AutomationProperties.AutomationId="type-reset"
+                                                        Grid.Column="1" Content="Reset" Height="48" MinWidth="82" Margin="10,0,0,0"
+                                                        Padding="14,0" FontSize="13"
+                                                        Style="{StaticResource GlassButton}"
+                                                        ToolTip="Reset typing to the beginning"
+                                                        Click="TypeReset_Click" />
+                                            </Grid>
+                                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                                <TextBlock Text="Shortcut" Style="{StaticResource T.Caption}"
+                                                           VerticalAlignment="Center" />
+                                                <Border Style="{StaticResource Chip}" Margin="8,0,0,0">
+                                                    <TextBlock x:Name="TypeHotkeyChip" AutomationProperties.AutomationId="type-hotkey-chip"
+                                                               Text="F9"
+                                                               Style="{StaticResource T.Caption}"
+                                                               Foreground="{StaticResource Brush.Text}" />
+                                                </Border>
+                                                <TextBlock x:Name="TypeHotkeyHint" AutomationProperties.AutomationId="type-hotkey-hint"
+                                                           Text="start / pause / resume" Style="{StaticResource T.Caption}"
+                                                           Margin="8,0,0,0" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                                <TextBlock Text="Reset" Style="{StaticResource T.Caption}"
+                                                           VerticalAlignment="Center" />
+                                                <Border Style="{StaticResource Chip}" Margin="8,0,0,0">
+                                                    <TextBlock x:Name="TypeResetHotkeyChip" AutomationProperties.AutomationId="type-reset-hotkey-chip"
+                                                               Text="Shift+F6"
+                                                               Style="{StaticResource T.Caption}"
+                                                               Foreground="{StaticResource Brush.Text}" />
+                                                </Border>
+                                                <TextBlock x:Name="TypeResetHint" AutomationProperties.AutomationId="type-reset-hint"
+                                                           Text="clears the saved spot" Style="{StaticResource T.Caption}"
+                                                           Margin="8,0,0,0" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </Grid>
+                            </Grid>
+                        </ScrollViewer>
+
+                        <!-- ===== HOLDER ===== -->
+                        <ScrollViewer x:Name="HolderPage" AutomationProperties.AutomationId="page-holder" Visibility="Collapsed"
+                                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                      Focusable="False" Background="Transparent">
+                            <Grid MinHeight="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.02*" />
+                                <ColumnDefinition Width="0.98*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Grid Grid.Column="0" Margin="0,0,7,0">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <!-- target card -->
+                                <Border Grid.Row="0" Style="{StaticResource GlassCard}" Padding="20,18" Margin="0,0,0,14"
+>
+                                    <Grid>
+                                        <StackPanel>
+                                            <TextBlock Text="Target" Style="{StaticResource T.Title}" />
+                                            <TextBlock Text="Hold a mouse button or any keyboard key."
+                                                       Style="{StaticResource T.Caption}" Margin="0,4,0,12" />
+
+                                            <Border Style="{StaticResource InnerWell}" Padding="4">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <ToggleButton x:Name="HolderMouseMode" AutomationProperties.AutomationId="holder-mode-mouse" Grid.Column="0"
+                                                                  Content="Mouse button"
+                                                                  Style="{StaticResource SegmentButton}"
+                                                                  IsChecked="True"
+                                                                  Checked="HolderTarget_Checked" Tag="Mouse" />
+                                                    <ToggleButton x:Name="HolderKeyMode" AutomationProperties.AutomationId="holder-mode-key" Grid.Column="1"
+                                                                  Content="Keyboard key"
+                                                                  Style="{StaticResource SegmentButton}"
+                                                                  Checked="HolderTarget_Checked" Tag="Key" />
+                                                </Grid>
+                                            </Border>
+
+                                            <Border x:Name="HolderMousePanel" Style="{StaticResource InnerWell}"
+                                                    Padding="4" Margin="0,10,0,0">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <ToggleButton x:Name="HolderBtnLeft" AutomationProperties.AutomationId="holder-btn-left" Grid.Column="0" Content="Left"
+                                                                  Style="{StaticResource SegmentButton}"
+                                                                  IsChecked="True" Checked="HolderButton_Checked" Tag="Left" />
+                                                    <ToggleButton x:Name="HolderBtnRight" AutomationProperties.AutomationId="holder-btn-right" Grid.Column="1" Content="Right"
+                                                                  Style="{StaticResource SegmentButton}"
+                                                                  Checked="HolderButton_Checked" Tag="Right" />
+                                                    <ToggleButton x:Name="HolderBtnMiddle" AutomationProperties.AutomationId="holder-btn-middle" Grid.Column="2" Content="Middle"
+                                                                  Style="{StaticResource SegmentButton}"
+                                                                  Checked="HolderButton_Checked" Tag="Middle" />
+                                                </Grid>
+                                            </Border>
+
+                                            <StackPanel x:Name="HolderKeyPanel" Visibility="Collapsed" Margin="0,10,0,0">
+                                                <TextBox x:Name="HolderKeyBox" AutomationProperties.AutomationId="holder-key" Tag="holderKey"
+                                                         Style="{StaticResource HotkeyBox}"
+                                                         IsReadOnly="True" TextAlignment="Center"
+
+                                                         PreviewKeyDown="HotkeyBox_PreviewKeyDown"
+                                                         GotKeyboardFocus="HotkeyBox_GotKeyboardFocus"
+                                                         LostKeyboardFocus="HotkeyBox_LostKeyboardFocus" />
+                                                <TextBlock Text="Click the field, then press any key. Esc clears it."
+                                                           Style="{StaticResource T.Caption}" Margin="0,6,0,0" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+
+                                <!-- mode card -->
+                                <Border Grid.Row="1" Style="{StaticResource GlassCard}" Padding="20,18"
+                                        VerticalAlignment="Stretch">
+                                    <Grid>
+                                        <StackPanel>
+                                            <TextBlock Text="Hold Mode" Style="{StaticResource T.Title}" />
+                                            <Border Style="{StaticResource InnerWell}" Padding="4" Margin="0,12,0,0">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <ToggleButton x:Name="HolderModeUntil" AutomationProperties.AutomationId="holder-until" Grid.Column="0"
+                                                                  Content="Hold until stopped"
+                                                                  Style="{StaticResource SegmentButton}"
+                                                                  IsChecked="True"
+                                                                  Checked="HolderMode_Checked" Tag="Until stopped" />
+                                                    <ToggleButton x:Name="HolderModeTimed" AutomationProperties.AutomationId="holder-timed" Grid.Column="1"
+                                                                  Content="Timed hold"
+                                                                  Style="{StaticResource SegmentButton}"
+                                                                  Checked="HolderMode_Checked" Tag="Timed" />
+                                                </Grid>
+                                            </Border>
+
+                                            <StackPanel x:Name="HolderDurationPanel" Margin="0,14,0,0"
+                                                        IsEnabled="False" Opacity="0.45">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="Duration" Style="{StaticResource RowLabel}" />
+                                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                                        <TextBox x:Name="HolderDurationBox" AutomationProperties.AutomationId="holder-duration" Width="86"
+                                                                 Style="{StaticResource GlassTextBox}"
+                                                                 TextAlignment="Center"
+                                                                 TextChanged="HolderDurationBox_TextChanged" />
+                                                        <Border Style="{StaticResource InnerWell}" Padding="4" Margin="8,0,0,0">
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <ToggleButton x:Name="HolderUnitMs" AutomationProperties.AutomationId="holder-unit-ms" Content="ms"
+                                                                              Style="{StaticResource SegmentButton}"
+                                                                              Padding="12,5" IsChecked="True"
+                                                                              Checked="HolderUnit_Checked" Tag="ms" />
+                                                                <ToggleButton x:Name="HolderUnitS" AutomationProperties.AutomationId="holder-unit-s" Content="sec"
+                                                                              Style="{StaticResource SegmentButton}"
+                                                                              Padding="12,5"
+                                                                              Checked="HolderUnit_Checked" Tag="s" />
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </StackPanel>
+                                                </Grid>
+                                                <Slider x:Name="HolderDurationSlider" AutomationProperties.AutomationId="holder-duration-slider" Style="{StaticResource GlassSlider}"
+                                                        Minimum="100" Maximum="30000" Value="1000" Margin="0,10,0,0"
+                                                        ValueChanged="HolderDurationSlider_ValueChanged" />
+                                            </StackPanel>
+
+                                            <TextBlock Margin="0,16,0,0" TextWrapping="Wrap"
+                                                       Style="{StaticResource T.Caption}"
+                                                       Text="Timed hold releases the key or button automatically when the duration ends." />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </Grid>
+
+                            <Border Grid.Column="1" Margin="7,0,0,0" VerticalAlignment="Stretch"
+                                    Style="{StaticResource GlassCard}" Padding="20,18"
+>
+                                <Grid>
+                                    <StackPanel>
+                                        <DockPanel LastChildFill="False">
+                                            <TextBlock Text="Hold" Style="{StaticResource T.Title}" />
+                                            <Border DockPanel.Dock="Right" Style="{StaticResource Chip}"
+                                                    HorizontalAlignment="Right">
+                                                <TextBlock x:Name="HolderStateText" AutomationProperties.AutomationId="holder-state" Text="Idle"
+                                                           Style="{StaticResource T.Caption}" />
+                                            </Border>
+                                        </DockPanel>
+
+                                        <Button x:Name="HolderToggleBtn" AutomationProperties.AutomationId="holder-toggle" Margin="0,16,0,0" Height="48"
+                                                Style="{StaticResource ActionToggleButton}"
+                                                Content="Start (F8)"
+                                                ui:ActionToggle.ActiveContent="Stop (F8)"
+                                                Click="HolderToggle_Click" />
+
+                                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                            <TextBlock Text="Shortcut" Style="{StaticResource T.Caption}"
+                                                       VerticalAlignment="Center" />
+                                            <Border Style="{StaticResource Chip}" Margin="8,0,0,0">
+                                                <TextBlock x:Name="HolderHotkeyChip" Text="F8"
+                                                           Style="{StaticResource T.Caption}"
+                                                           Foreground="{StaticResource Brush.Text}" />
+                                            </Border>
+                                            <TextBlock Text="toggles hold on / off" Style="{StaticResource T.Caption}"
+                                                       Margin="8,0,0,0" VerticalAlignment="Center" />
+                                        </StackPanel>
+
+                                        <Border Style="{StaticResource InnerWell}" Margin="0,16,0,0" Padding="16,12">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel>
+                                                    <TextBlock Text="Held for" Style="{StaticResource T.Caption}" />
+                                                    <TextBlock x:Name="HolderElapsedText" AutomationProperties.AutomationId="holder-elapsed" Text="0.0 s"
+                                                               Style="{StaticResource T.Value}" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1">
+                                                    <TextBlock Text="Holding" Style="{StaticResource T.Caption}" />
+                                                    <TextBlock x:Name="HolderTargetText" AutomationProperties.AutomationId="holder-target" Text="Left click"
+                                                               Style="{StaticResource T.Value}" FontSize="16" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+
+                                        <TextBlock Margin="0,14,0,0" TextWrapping="Wrap"
+                                                   Style="{StaticResource T.Caption}"
+                                                   Text="The release is sent automatically when you stop, when a timed hold ends, or when the app closes, so nothing stays pressed." />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                            </Grid>
+                        </ScrollViewer>
+
+                        <!-- ===== SHUTDOWN TIMER ===== -->
+                        <ScrollViewer x:Name="ShutdownPage" AutomationProperties.AutomationId="page-shutdown" Visibility="Collapsed"
+                                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                      Focusable="False" Background="Transparent">
+                            <Grid MinHeight="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.02*" />
+                                <ColumnDefinition Width="0.98*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Grid Grid.Column="0" Margin="0,0,7,0">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <!-- power action card -->
+                                <Border Grid.Row="0" Style="{StaticResource GlassCard}" Padding="20,18" Margin="0,0,0,14">
+                                    <Grid>
+                                        <StackPanel>
+                                            <TextBlock Text="Power Action" Style="{StaticResource T.Title}" />
+                                            <TextBlock Text="What Windows should do when the countdown reaches zero."
+                                                       Style="{StaticResource T.Caption}" Margin="0,4,0,12" TextWrapping="Wrap" />
+
+                                            <Border x:Name="ShutdownActionPanel" Style="{StaticResource InnerWell}" Padding="4">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="Auto" />
+                                                        <RowDefinition Height="Auto" />
+                                                        <RowDefinition Height="Auto" />
+                                                    </Grid.RowDefinitions>
+                                                    <ToggleButton x:Name="ShutdownActShutdown" AutomationProperties.AutomationId="power-shutdown"
+                                                                  Grid.Row="0" Grid.Column="0"
+                                                                  Content="Shutdown" Style="{StaticResource SegmentButton}"
+                                                                  Padding="12,8" Margin="3" IsChecked="True"
+                                                                  Checked="ShutdownAction_Checked" Unchecked="ShutdownAction_Unchecked" Tag="Shutdown" />
+                                                    <ToggleButton x:Name="ShutdownActRestart" AutomationProperties.AutomationId="power-restart"
+                                                                  Grid.Row="0" Grid.Column="1"
+                                                                  Content="Restart" Style="{StaticResource SegmentButton}"
+                                                                  Padding="12,8" Margin="3"
+                                                                  Checked="ShutdownAction_Checked" Unchecked="ShutdownAction_Unchecked" Tag="Restart" />
+                                                    <ToggleButton x:Name="ShutdownActHibernate" AutomationProperties.AutomationId="power-hibernate"
+                                                                  Grid.Row="1" Grid.Column="0"
+                                                                  Content="Hibernate" Style="{StaticResource SegmentButton}"
+                                                                  Padding="12,8" Margin="3"
+                                                                  Checked="ShutdownAction_Checked" Unchecked="ShutdownAction_Unchecked" Tag="Hibernate" />
+                                                    <ToggleButton x:Name="ShutdownActSleep" AutomationProperties.AutomationId="power-sleep"
+                                                                  Grid.Row="1" Grid.Column="1"
+                                                                  Content="Sleep" Style="{StaticResource SegmentButton}"
+                                                                  Padding="12,8" Margin="3"
+                                                                  Checked="ShutdownAction_Checked" Unchecked="ShutdownAction_Unchecked" Tag="Sleep" />
+                                                    <ToggleButton x:Name="ShutdownActLogout" AutomationProperties.AutomationId="power-logout"
+                                                                  Grid.Row="2" Grid.Column="0"
+                                                                  Content="Logout" Style="{StaticResource SegmentButton}"
+                                                                  Padding="12,8" Margin="3"
+                                                                  Checked="ShutdownAction_Checked" Unchecked="ShutdownAction_Unchecked" Tag="Logout" />
+                                                    <ToggleButton x:Name="ShutdownActLock" AutomationProperties.AutomationId="power-lock"
+                                                                  Grid.Row="2" Grid.Column="1"
+                                                                  Content="Lock" Style="{StaticResource SegmentButton}"
+                                                                  Padding="12,8" Margin="3"
+                                                                  Checked="ShutdownAction_Checked" Unchecked="ShutdownAction_Unchecked" Tag="Lock" />
+                                                </Grid>
+                                            </Border>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+
+                                <!-- countdown card -->
+                                <Border Grid.Row="1" Style="{StaticResource GlassCard}" Padding="20,18" VerticalAlignment="Stretch">
+                                    <Grid>
+                                        <StackPanel>
+                                            <TextBlock Text="Timer" Style="{StaticResource T.Title}" />
+                                            <TextBlock Text="How long to wait before the action runs."
+                                                       Style="{StaticResource T.Caption}" Margin="0,4,0,8" TextWrapping="Wrap" />
+
+                                            <StackPanel Orientation="Horizontal" Margin="0,2,0,2">
+                                                <TextBlock x:Name="ShutdownCountdownText" AutomationProperties.AutomationId="shutdown-countdown"
+                                                           Text="00:30:00" Style="{StaticResource T.Hero}" FontSize="40" />
+                                                <TextBlock x:Name="ShutdownUntilText" AutomationProperties.AutomationId="shutdown-until"
+                                                           Text="until shutdown" Style="{StaticResource T.Label}"
+                                                           Margin="10,0,0,9" VerticalAlignment="Bottom" FontSize="12" />
+                                            </StackPanel>
+
+                                            <StackPanel x:Name="ShutdownInputPanel">
+                                                <Grid Margin="0,12,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0" Margin="0,0,4,0">
+                                                        <TextBox x:Name="ShutdownHoursBox" AutomationProperties.AutomationId="timer-hours"
+                                                                 Style="{StaticResource GlassTextBox}" TextAlignment="Center"
+                                                                 FontSize="15" FontWeight="SemiBold" Text="0"
+                                                                 TextChanged="ShutdownTimeBox_TextChanged"
+                                                                 LostKeyboardFocus="ShutdownTimeBox_LostKeyboardFocus" />
+                                                        <TextBlock Text="Hours" Style="{StaticResource T.Caption}"
+                                                                   HorizontalAlignment="Center" Margin="0,5,0,0" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1" Margin="4,0,4,0">
+                                                        <TextBox x:Name="ShutdownMinutesBox" AutomationProperties.AutomationId="timer-minutes"
+                                                                 Style="{StaticResource GlassTextBox}" TextAlignment="Center"
+                                                                 FontSize="15" FontWeight="SemiBold" Text="30"
+                                                                 TextChanged="ShutdownTimeBox_TextChanged"
+                                                                 LostKeyboardFocus="ShutdownTimeBox_LostKeyboardFocus" />
+                                                        <TextBlock Text="Minutes" Style="{StaticResource T.Caption}"
+                                                                   HorizontalAlignment="Center" Margin="0,5,0,0" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2" Margin="4,0,0,0">
+                                                        <TextBox x:Name="ShutdownSecondsBox" AutomationProperties.AutomationId="timer-seconds"
+                                                                 Style="{StaticResource GlassTextBox}" TextAlignment="Center"
+                                                                 FontSize="15" FontWeight="SemiBold" Text="0"
+                                                                 TextChanged="ShutdownTimeBox_TextChanged"
+                                                                 LostKeyboardFocus="ShutdownTimeBox_LostKeyboardFocus" />
+                                                        <TextBlock Text="Seconds" Style="{StaticResource T.Caption}"
+                                                                   HorizontalAlignment="Center" Margin="0,5,0,0" />
+                                                    </StackPanel>
+                                                </Grid>
+
+                                                <WrapPanel Margin="0,12,0,0">
+                                                    <Button Content="1 min" Tag="60" Style="{StaticResource GlassButton}"
+                                                            Padding="12,6" FontSize="12" Margin="0,0,6,6" Click="ShutdownPreset_Click" />
+                                                    <Button Content="5 min" Tag="300" Style="{StaticResource GlassButton}"
+                                                            Padding="12,6" FontSize="12" Margin="0,0,6,6" Click="ShutdownPreset_Click" />
+                                                    <Button Content="15 min" Tag="900" Style="{StaticResource GlassButton}"
+                                                            Padding="12,6" FontSize="12" Margin="0,0,6,6" Click="ShutdownPreset_Click" />
+                                                    <Button Content="30 min" Tag="1800" Style="{StaticResource GlassButton}"
+                                                            Padding="12,6" FontSize="12" Margin="0,0,6,6" Click="ShutdownPreset_Click" />
+                                                    <Button Content="1 hr" Tag="3600" Style="{StaticResource GlassButton}"
+                                                            Padding="12,6" FontSize="12" Margin="0,0,6,6" Click="ShutdownPreset_Click" />
+                                                    <Button Content="2 hr" Tag="7200" Style="{StaticResource GlassButton}"
+                                                            Padding="12,6" FontSize="12" Margin="0,0,6,6" Click="ShutdownPreset_Click" />
+                                                </WrapPanel>
+                                            </StackPanel>
+
+                                            <TextBlock Style="{StaticResource T.Caption}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                                       Text="The countdown runs inside GClient. Keep the window or tray icon open so it can fire." />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </Grid>
+
+                            <Grid Grid.Column="1" Margin="7,0,0,0">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <!-- options card -->
+                                <Border Grid.Row="0" Style="{StaticResource GlassCard}" Padding="20,18" Margin="0,0,0,14">
+                                    <Grid>
+                                        <StackPanel>
+                                            <TextBlock Text="Options" Style="{StaticResource T.Title}" />
+
+                                            <Grid Margin="0,14,0,0">
+                                                <StackPanel Margin="0,0,66,0">
+                                                    <TextBlock Text="Graceful mode" Style="{StaticResource T.Label}" />
+                                                    <TextBlock Text="Let Windows ask apps to close so unsaved work is not lost. Off force-closes them."
+                                                               Style="{StaticResource T.Caption}" Margin="0,2,0,0" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                                <ToggleButton x:Name="TglShutdownGraceful" AutomationProperties.AutomationId="tgl-graceful"
+                                                              AutomationProperties.Name="Graceful mode" Style="{StaticResource GlassToggle}"
+                                                              HorizontalAlignment="Right" VerticalAlignment="Top"
+                                                              Checked="ShutdownOptions_Toggled" Unchecked="ShutdownOptions_Toggled" />
+                                            </Grid>
+
+                                            <Grid Margin="0,16,0,0">
+                                                <StackPanel Margin="0,0,66,0">
+                                                    <TextBlock Text="Sleep prevention" Style="{StaticResource T.Label}" />
+                                                    <TextBlock Text="Prevent the PC from going to sleep on its own while the countdown is active."
+                                                               Style="{StaticResource T.Caption}" Margin="0,2,0,0" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                                <ToggleButton x:Name="TglShutdownSleep" AutomationProperties.AutomationId="tgl-prevent-sleep"
+                                                              AutomationProperties.Name="Sleep prevention" Style="{StaticResource GlassToggle}"
+                                                              HorizontalAlignment="Right" VerticalAlignment="Top"
+                                                              Checked="ShutdownOptions_Toggled" Unchecked="ShutdownOptions_Toggled" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+
+                                <!-- status card -->
+                                <Border Grid.Row="1" Style="{StaticResource GlassCard}" Padding="20,18" VerticalAlignment="Stretch">
+                                    <Grid>
+                                        <StackPanel>
+                                            <DockPanel LastChildFill="False">
+                                                <TextBlock Text="Countdown" Style="{StaticResource T.Title}" />
+                                                <Border DockPanel.Dock="Right" Style="{StaticResource Chip}" HorizontalAlignment="Right">
+                                                    <TextBlock x:Name="ShutdownStateText" AutomationProperties.AutomationId="shutdown-state" Text="Idle"
+                                                               Style="{StaticResource T.Caption}" />
+                                                </Border>
+                                            </DockPanel>
+
+                                            <Button x:Name="ShutdownToggleBtn" AutomationProperties.AutomationId="shutdown-toggle" Margin="0,14,0,0" Height="48"
+                                                    Style="{StaticResource ActionToggleButton}"
+                                                    Content="Start countdown"
+                                                    ui:ActionToggle.ActiveContent="Cancel countdown"
+                                                    Click="ShutdownToggle_Click" />
+
+                                            <Border Style="{StaticResource InnerWell}" Margin="0,14,0,0" Padding="16,12">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel>
+                                                        <TextBlock Text="Ends at" Style="{StaticResource T.Caption}" />
+                                                        <TextBlock x:Name="ShutdownAtText" AutomationProperties.AutomationId="shutdown-at" Text="—"
+                                                                   Style="{StaticResource T.Value}" FontSize="18" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1">
+                                                        <TextBlock Text="Power action" Style="{StaticResource T.Caption}" />
+                                                        <TextBlock x:Name="ShutdownActionText" AutomationProperties.AutomationId="shutdown-action" Text="Shutdown"
+                                                                   Style="{StaticResource T.Value}" FontSize="18" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+
+                                            <TextBlock Margin="0,14,0,0" TextWrapping="Wrap" Style="{StaticResource T.Caption}"
+                                                       Text="Force mode closes open programs right away at zero so nothing can block the action. Turn on Graceful mode to let Windows ask about unsaved work first." />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </Grid>
+                            </Grid>
+                        </ScrollViewer>
+
+                        <!-- ===== SETTINGS ===== -->
+                        <ScrollViewer x:Name="SettingsPage" AutomationProperties.AutomationId="page-settings" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                            <Grid Margin="0,0,6,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <Border Grid.Row="0" Grid.Column="0" Margin="0,0,7,14"
+                                        Style="{StaticResource GlassCard}" Padding="20,18"
+>
+                                    <Grid>
+                                        <StackPanel>
+                                            <TextBlock Text="Global Hotkeys" Style="{StaticResource T.Title}" />
+                                            <TextBlock Style="{StaticResource T.Caption}" TextWrapping="Wrap"
+                                                       Margin="0,4,0,14"
+                                                       Text="Click a field, then press any key, a modifier combo or a mouse button. Esc clears it." />
+
+                                            <Grid Margin="0,0,0,10">
+                                                <TextBlock Text="Clicker start / stop" Style="{StaticResource RowLabel}" />
+                                                <TextBox x:Name="HkClickToggle" AutomationProperties.AutomationId="hotkey-click" Tag="clickToggle" Width="132"
+                                                         Style="{StaticResource HotkeyBox}"
+                                                         HorizontalAlignment="Right" IsReadOnly="True"
+                                                         TextAlignment="Center"
+
+                                                         PreviewKeyDown="HotkeyBox_PreviewKeyDown"
+                                                         PreviewMouseDown="HotkeyBox_PreviewMouseDown"
+                                                         GotKeyboardFocus="HotkeyBox_GotKeyboardFocus"
+                                                         LostKeyboardFocus="HotkeyBox_LostKeyboardFocus" />
+                                            </Grid>
+                                            <Grid Margin="0,0,0,10">
+                                                <TextBlock Text="Holder start / stop" Style="{StaticResource RowLabel}" />
+                                                <TextBox x:Name="HkHolderToggle" AutomationProperties.AutomationId="hotkey-holder" Tag="holderToggle" Width="132"
+                                                         Style="{StaticResource HotkeyBox}"
+                                                         HorizontalAlignment="Right" IsReadOnly="True"
+                                                         TextAlignment="Center"
+
+                                                         PreviewKeyDown="HotkeyBox_PreviewKeyDown"
+                                                         PreviewMouseDown="HotkeyBox_PreviewMouseDown"
+                                                         GotKeyboardFocus="HotkeyBox_GotKeyboardFocus"
+                                                         LostKeyboardFocus="HotkeyBox_LostKeyboardFocus" />
+                                            </Grid>
+                                            <Grid Margin="0,0,0,10">
+                                                <TextBlock Text="Typer start / pause" Style="{StaticResource RowLabel}" />
+                                                <TextBox x:Name="HkTypeToggle" AutomationProperties.AutomationId="hotkey-type" Tag="typeToggle" Width="132"
+                                                         Style="{StaticResource HotkeyBox}"
+                                                         HorizontalAlignment="Right" IsReadOnly="True"
+                                                         TextAlignment="Center"
+
+                                                         PreviewKeyDown="HotkeyBox_PreviewKeyDown"
+                                                         PreviewMouseDown="HotkeyBox_PreviewMouseDown"
+                                                         GotKeyboardFocus="HotkeyBox_GotKeyboardFocus"
+                                                         LostKeyboardFocus="HotkeyBox_LostKeyboardFocus" />
+                                            </Grid>
+                                            <Grid Margin="0,0,0,10">
+                                                <TextBlock Text="Typer reset" Style="{StaticResource RowLabel}" />
+                                                <TextBox x:Name="HkTypeReset" AutomationProperties.AutomationId="hotkey-type-reset" Tag="typeReset" Width="132"
+                                                         Style="{StaticResource HotkeyBox}"
+                                                         HorizontalAlignment="Right" IsReadOnly="True"
+                                                         TextAlignment="Center"
+
+                                                         PreviewKeyDown="HotkeyBox_PreviewKeyDown"
+                                                         PreviewMouseDown="HotkeyBox_PreviewMouseDown"
+                                                         GotKeyboardFocus="HotkeyBox_GotKeyboardFocus"
+                                                         LostKeyboardFocus="HotkeyBox_LostKeyboardFocus" />
+                                            </Grid>
+                                            <Grid>
+                                                <TextBlock Text="Macro start / stop" Style="{StaticResource RowLabel}" />
+                                                <TextBox x:Name="HkMacroToggle" AutomationProperties.AutomationId="hotkey-macro" Tag="macroToggle" Width="132"
+                                                         Style="{StaticResource HotkeyBox}"
+                                                         HorizontalAlignment="Right" IsReadOnly="True"
+                                                         TextAlignment="Center"
+
+                                                         PreviewKeyDown="HotkeyBox_PreviewKeyDown"
+                                                         PreviewMouseDown="HotkeyBox_PreviewMouseDown"
+                                                         GotKeyboardFocus="HotkeyBox_GotKeyboardFocus"
+                                                         LostKeyboardFocus="HotkeyBox_LostKeyboardFocus" />
+                                            </Grid>
+
+                                            <TextBlock Style="{StaticResource T.Caption}" TextWrapping="Wrap"
+                                                       Margin="0,14,0,0"
+                                                       Text="Letters, digits, Space, Tab, Insert / Delete, Home / End, PageUp / PageDown, Numpad, F1–F24 and combos like Ctrl+Q or Alt+C are all valid. Mouse XButton1, XButton2 and Middle work too." />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+
+                                <Border Grid.Row="0" Grid.Column="1" Margin="7,0,0,14"
+                                        Style="{StaticResource GlassCard}" Padding="20,18"
+>
+                                    <Grid>
+                                        <StackPanel>
+                                            <TextBlock Text="Behaviour" Style="{StaticResource T.Title}" />
+
+                                            <Grid Margin="0,16,0,0">
+                                                <StackPanel>
+                                                    <TextBlock Text="Minimize to tray" Style="{StaticResource T.Label}" />
+                                                    <TextBlock Text="Keep hotkeys active when closed"
+                                                               Style="{StaticResource T.Caption}" Margin="0,2,0,0" />
+                                                </StackPanel>
+                                                <ToggleButton x:Name="TglTray" AutomationProperties.AutomationId="tgl-tray" AutomationProperties.Name="Minimize to tray" Style="{StaticResource GlassToggle}"
+                                                              HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                              Checked="Option_Toggled" Unchecked="Option_Toggled" />
+                                            </Grid>
+
+                                            <Grid Margin="0,16,0,0">
+                                                <StackPanel>
+                                                    <TextBlock Text="Always on top" Style="{StaticResource T.Label}" />
+                                                    <TextBlock Text="Float above other windows"
+                                                               Style="{StaticResource T.Caption}" Margin="0,2,0,0" />
+                                                </StackPanel>
+                                                <ToggleButton x:Name="TglTopmost" AutomationProperties.AutomationId="tgl-topmost" AutomationProperties.Name="Always on top" Style="{StaticResource GlassToggle}"
+                                                              HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                              Checked="Option_Toggled" Unchecked="Option_Toggled" />
+                                            </Grid>
+
+                                            <Grid Margin="0,16,0,0">
+                                                <StackPanel>
+                                                    <TextBlock Text="Start minimized" Style="{StaticResource T.Label}" />
+                                                    <TextBlock Text="Launch straight to the tray"
+                                                               Style="{StaticResource T.Caption}" Margin="0,2,0,0" />
+                                                </StackPanel>
+                                                <ToggleButton x:Name="TglStartMin" AutomationProperties.AutomationId="tgl-startmin" AutomationProperties.Name="Start minimized" Style="{StaticResource GlassToggle}"
+                                                              HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                              Checked="Option_Toggled" Unchecked="Option_Toggled" />
+                                            </Grid>
+
+                                                                                    </StackPanel>
+                                    </Grid>
+                                </Border>
+
+                                <Border Grid.Row="1" Grid.ColumnSpan="2" Margin="0,0,0,14"
+                                        Style="{StaticResource GlassCard}" Padding="20,18"
+>
+                                    <Grid>
+                                        <StackPanel>
+                                            <Grid>
+                                                <TextBlock Text="Appearance" Style="{StaticResource T.Title}" />
+                                                <TextBlock x:Name="ThemeNameText" AutomationProperties.AutomationId="theme-name" Style="{StaticResource T.Caption}"
+                                                           HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                           Text="Frost" />
+                                            </Grid>
+                                            <TextBlock Style="{StaticResource T.Caption}" TextWrapping="Wrap"
+                                                       Margin="0,4,0,14"
+                                                       Text="Pick the glass colour. A swatch re-tints the window, the accents and the logo together." />
+
+                                            <WrapPanel x:Name="ThemeRow" />
+
+                                            <Grid Margin="0,18,0,0">
+                                                <TextBlock Text="Glass tint" Style="{StaticResource RowLabel}" />
+                                                <TextBlock x:Name="GlassTintValue" AutomationProperties.AutomationId="tint-value" Style="{StaticResource T.Caption}"
+                                                           HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                           Text="56%" />
+                                            </Grid>
+                                            <Slider x:Name="GlassTintSlider" AutomationProperties.AutomationId="tint-slider" Style="{StaticResource GlassSlider}"
+                                                    Minimum="30" Maximum="96" Value="56" Margin="0,10,0,0"
+                                                    ValueChanged="GlassTint_ValueChanged" />
+                                            <TextBlock Style="{StaticResource T.Caption}" Margin="0,6,0,0"
+                                                       TextWrapping="Wrap"
+                                                       Text="Lower shows more of the desktop behind the window; higher keeps text calmer over busy backgrounds." />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+
+                                <Border Grid.Row="2" Grid.Column="0" Margin="0,0,7,0"
+                                        Style="{StaticResource GlassCard}" Padding="20,18"
+                                        VerticalAlignment="Stretch"
+>
+                                    <Grid>
+                                        <StackPanel>
+                                            <TextBlock Text="Data" Style="{StaticResource T.Title}" />
+                                            <TextBlock x:Name="ConfigPathText" AutomationProperties.AutomationId="config-path" Style="{StaticResource T.Caption}"
+                                                       TextWrapping="Wrap" Margin="0,6,0,12" />
+                                            <StackPanel Orientation="Horizontal">
+                                                <Button Content="Open folder" Style="{StaticResource GlassButton}"
+                                                        Padding="12,8" Click="OpenConfig_Click" />
+                                                <Button Content="Reset defaults" Style="{StaticResource GlassButton}"
+                                                        Padding="12,8" Margin="8,0,0,0" Click="Reset_Click" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+
+                                <Border Grid.Row="2" Grid.Column="1" Margin="7,0,0,0"
+                                        Style="{StaticResource GlassCard}" Padding="20,18"
+                                        VerticalAlignment="Stretch"
+>
+                                    <Grid>
+                                        <StackPanel>
+                                            <TextBlock Text="About" Style="{StaticResource T.Title}" />
+                                            <TextBlock Margin="0,8,0,0" TextWrapping="Wrap"
+                                                       Style="{StaticResource T.Caption}"
+                                                       Text="GClient 1.3 — native WPF liquid-glass auto clicker, auto typer, key / button holder and shutdown timer with unified start / stop toggles, any-key global hotkeys and live glass colour themes. Clicks and keystrokes are injected with SendInput at the OS level." />
+                                            <TextBlock x:Name="EngineInfo" AutomationProperties.AutomationId="engine-info" Margin="0,10,0,0"
+                                                       Style="{StaticResource T.Caption}" Text="Engine: SendInput" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </Grid>
+                        </ScrollViewer>
+                    </Grid>
+
+                    <!-- ============ Status bar ============ -->
+                    <Grid Grid.Row="3" Margin="20,0">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Ellipse x:Name="StatusDot" Width="7" Height="7" Fill="{StaticResource Brush.Faint}"
+                                     VerticalAlignment="Center" />
+                            <TextBlock x:Name="StatusText" AutomationProperties.AutomationId="status" Text="Ready" Style="{StaticResource T.Caption}"
+                                       Margin="8,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBlock Text="GClient · SendInput engine"
+                                   Style="{StaticResource T.Caption}" HorizontalAlignment="Right"
+                                   VerticalAlignment="Center" />
+                    </Grid>
+                </Grid>
+
+                <!-- ============ Message editor overlay ============ -->
+                <Grid x:Name="EditorOverlay" Visibility="Collapsed" Background="#C205070C"
+                      Grid.RowSpan="4" SizeChanged="EditorOverlay_SizeChanged">
+                    <Border Style="{StaticResource GlassCard}" Width="540" Padding="24,22"
+                            Background="{DynamicResource Brush.CardDeep}"
+                            HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <StackPanel>
+                            <TextBlock x:Name="EditorTitle" AutomationProperties.AutomationId="editor-title" Text="Add message"
+                                       Style="{StaticResource T.Title}" FontSize="16" />
+                            <TextBlock Text="This text is typed character by character."
+                                       Style="{StaticResource T.Caption}" Margin="0,4,0,14" />
+                            <TextBox x:Name="EditorInput" AutomationProperties.AutomationId="editor-input" Style="{StaticResource MessageEditorBox}"
+                                     MinHeight="96" MaxHeight="480"
+                                     PreviewKeyDown="EditorInput_PreviewKeyDown" />
+                            <Grid Margin="0,16,0,0">
+                                <TextBlock x:Name="EditorError" AutomationProperties.AutomationId="editor-error" Style="{StaticResource T.Caption}"
+                                           Foreground="{StaticResource Brush.Danger}"
+                                           VerticalAlignment="Center" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button Content="Cancel" Style="{StaticResource GlassButton}"
+                                            Padding="16,8" Click="EditorCancel_Click" />
+                                    <Button Content="Save" Style="{StaticResource AccentButton}"
+                                            Padding="20,8" Margin="8,0,0,0" Click="EditorSave_Click" />
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>
