@@ -2,6 +2,12 @@
 
 A glass-styled Windows utility for repetitive clicking, holding, typing, and timed shutdowns.
 
+## Why GClient?
+
+I'm a software engineering student who likes to game. Between study projects and gaming, I kept needing small automation tools — an auto clicker, a mouse/key holder, an auto typer, and a shutdown timer. Using a separate app for each task cluttered my screen and taskbar.
+
+So I built GClient: all of those tools in one package with a clean, glass-styled interface.
+
 ## Download
 
 Open **Releases** and download the build you want:
